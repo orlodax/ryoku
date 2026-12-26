@@ -27,6 +27,13 @@ Item {
     property real mouseNY: 0
     property real energy: 0
     property bool spatial: false
+    // Another window's copy of a layer takes its motion from the original, so
+    // both stay on the same pixel; null for the layer that moves itself.
+    property var follows: null
+    readonly property alias shiftX: shift.x
+    readonly property alias shiftY: shift.y
+    // The cut is fully in: decoded, faded up, and not dimmed by a running job.
+    readonly property bool settled: !root.layerShown || img.opacity === 1
 
     readonly property int i: root.layerIndex - 1
     readonly property bool motionEnabled: root.mode === "parallax"
@@ -91,10 +98,11 @@ Item {
         id: animTick
         interval: 50
         repeat: true
-        running: root.layerShown && root._idleOn
+        running: root.layerShown && root._idleOn && !root.follows
         onTriggered: root.animT += 50
     }
-    readonly property real _phase: root.animT / 1000 * root.motion.speed
+    readonly property real _phase: (root.follows ? root.follows.animT : root.animT)
+        / 1000 * root.motion.speed
     readonly property real _idleY: (root._idleOn && root.motion.idle === "float")
         ? Math.sin(root._phase * 1.1) * 6 * Config.amountFactor("parallax") : 0
     readonly property real _idleScale: (root._idleOn
@@ -113,10 +121,18 @@ Item {
         id: visual
         anchors.fill: parent
         transform: Translate {
-            x: root._driftX()
-            y: root._driftY() + root._musicY() + root._idleY
-            Behavior on x { SmoothedAnimation { velocity: 320; duration: 70 } }
-            Behavior on y { SmoothedAnimation { velocity: 320; duration: 70 } }
+            id: shift
+            x: root.follows ? root.follows.shiftX : root._driftX()
+            y: root.follows ? root.follows.shiftY
+                : root._driftY() + root._musicY() + root._idleY
+            Behavior on x {
+                enabled: !root.follows
+                SmoothedAnimation { velocity: 320; duration: 70 }
+            }
+            Behavior on y {
+                enabled: !root.follows
+                SmoothedAnimation { velocity: 320; duration: 70 }
+            }
         }
 
         WallpaperMod.WallpaperFramedPlane {
@@ -162,7 +178,7 @@ Item {
         anchors.centerIn: parent
         width: 96
         height: 96
-        visible: root._busyHere
+        visible: root._busyHere && !root.follows
         Canvas {
             id: ring
             anchors.fill: parent
